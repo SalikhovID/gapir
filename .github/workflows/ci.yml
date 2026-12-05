@@ -23,6 +23,8 @@ permissions:
 env:
   # WebKitGTK, tray and menu for Tauri, ALSA headers for the audio library.
   LINUX_PACKAGES: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev
+  # cargo's built-in git fails on GitHub's "103 Early Hints" reply when fetching tinyasr.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
 jobs:
   test:
