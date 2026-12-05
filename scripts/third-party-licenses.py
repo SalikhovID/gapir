@@ -125,20 +125,21 @@ def main():
         print()
         print(line)
         for package in packages:
-            where = package.get("repository") or "https://crates.io"
+            source = package["source"]
+            git = source.removeprefix("git+") if source.startswith("git+") else None
+            where = package.get("repository") or git or "https://crates.io"
             print(f"{package['name']} {package['version']} ({package.get('license')}) {where}")
         print(line)
         print()
         print(text)
 
-    bundled = next(package for package in shipped if package["name"] == "transcribe-cpp-sys")
-    notices = Path(bundled["manifest_path"]).parent / "THIRD-PARTY-LICENSES.md"
+    # Not a Rust package: the app embeds the model file itself (src-tauri/silero_vad.onnx).
     print()
     print(line)
-    print("C and C++ components compiled into transcribe.cpp")
+    print("Silero VAD (MIT) https://github.com/snakers4/silero-vad")
     print(line)
     print()
-    print(notices.read_text())
+    print(MIT_TEXT.format(authors="2020-present Silero Team").strip())
 
 
 if __name__ == "__main__":

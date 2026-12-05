@@ -79,6 +79,7 @@ function renderSettings() {
   $("update-check").checked = settings.auto_update;
   $("auto-send").checked = settings.auto_send;
   $("mic").value = settings.mic_device ?? "";
+  $("language").value = settings.language;
   $("version").textContent = `Gapir ${status.version}`;
 }
 
@@ -183,6 +184,7 @@ $("model-action").addEventListener("click", async () => {
 });
 
 $("mic").addEventListener("change", (event) => save({ mic_device: event.target.value || null }));
+$("language").addEventListener("change", (event) => save({ language: event.target.value }));
 $("fn-enabled").addEventListener("change", (event) => save({ fn_enabled: event.target.checked }));
 $("autostart").addEventListener("change", (event) => save({ autostart: event.target.checked }));
 $("sounds").addEventListener("change", (event) => save({ sounds: event.target.checked }));

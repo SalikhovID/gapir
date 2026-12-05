@@ -1,4 +1,5 @@
-//! Cleans raw model output before it is typed: one apostrophe, sentence capitals, single spaces.
+//! Cleans raw model output before it is typed: Uzbek Latin spelling, one apostrophe, sentence
+//! capitals, single spaces.
 
 const APOSTROPHES: [char; 6] = ['ʻ', 'ʼ', '’', '‘', '`', '´'];
 const SENTENCE_END: [char; 3] = ['.', '!', '?'];
@@ -9,10 +10,22 @@ const HALLUCINATIONS: [&str; 1] = ["musiqa"];
 /// Formats one transcribed chunk. `capitalize_first` is true at the start of a session and
 /// when the previous chunk ended a sentence. No punctuation is invented at pauses.
 pub fn format_chunk(raw: &str, capitalize_first: bool) -> String {
-    let normalized: String = raw
-        .chars()
-        .map(|c| if APOSTROPHES.contains(&c) { '\'' } else { c })
-        .collect();
+    let mut normalized = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        // The model writes sh, ch, oʻ and gʻ as one letter each, as in Turkish.
+        match c {
+            'ş' => normalized.push_str("sh"),
+            'Ş' => normalized.push_str("Sh"),
+            'ç' => normalized.push_str("ch"),
+            'Ç' => normalized.push_str("Ch"),
+            'ö' => normalized.push_str("o'"),
+            'Ö' => normalized.push_str("O'"),
+            'ğ' => normalized.push_str("g'"),
+            'Ğ' => normalized.push_str("G'"),
+            c if APOSTROPHES.contains(&c) => normalized.push('\''),
+            c => normalized.push(c),
+        }
+    }
 
     let mut out = String::with_capacity(normalized.len());
     let mut capitalize = capitalize_first;
@@ -63,6 +76,15 @@ mod tests {
             format_chunk("oʻzbek gʼoya ma’no ta‘lim to`g´ri", false),
             "o'zbek g'oya ma'no ta'lim to'g'ri"
         );
+    }
+
+    #[test]
+    fn model_letters_become_uzbek_latin() {
+        assert_eq!(
+            format_chunk("Şimoliy çiqadi, ötişi boğ. Öta Ğalaba", false),
+            "Shimoliy chiqadi, o'tishi bog'. O'ta G'alaba"
+        );
+        assert_eq!(format_chunk("Шимолий ўта", false), "Шимолий ўта");
     }
 
     #[test]

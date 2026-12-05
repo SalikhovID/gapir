@@ -3,6 +3,9 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// The speech model's Uzbek variants, by its codes: Latin, Latin with Russian words, Cyrillic.
+pub const LANGUAGES: [&str; 3] = ["uz-Latn", "uz-Latin-Russian", "uz-Cyrl"];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -18,6 +21,8 @@ pub struct Settings {
     pub auto_update: bool,
     /// Press Return after dictation in terminals and Claude, so the prompt is sent.
     pub auto_send: bool,
+    /// One of [`LANGUAGES`]: how the text is written.
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -36,6 +41,7 @@ impl Default for Settings {
             sounds: false,
             auto_update: true,
             auto_send: false,
+            language: LANGUAGES[0].into(),
         }
     }
 }

@@ -72,7 +72,8 @@ impl Platform for Desktop {
         self.stt.prepare()
     }
     fn stt_transcribe(&mut self, session: u64, audio: Vec<f32>) {
-        self.stt.transcribe(session, audio);
+        let language = self.shared.settings().language;
+        self.stt.transcribe(session, audio, &language);
     }
     fn stt_clear(&mut self) {
         self.stt.clear();

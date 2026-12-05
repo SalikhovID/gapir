@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use stt::{MODEL, Stt};
+use stt::{MODEL, OLD_MODELS, Stt};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
@@ -195,6 +195,9 @@ pub fn run() {
                 busy: AtomicBool::new(false),
             });
             app.manage(shared.clone());
+            for old in OLD_MODELS {
+                let _ = std::fs::remove_file(shared.models_dir.join(old));
+            }
 
             #[cfg(target_os = "macos")]
             app.set_menu(lifecycle::app_menu(&handle)?)?;

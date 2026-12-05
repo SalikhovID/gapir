@@ -37,11 +37,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - uses: jakoch/install-vulkan-sdk-action@v1
-        if: runner.os != 'macOS'
-        with:
-          vulkan_version: 1.4.363.0
-          cache: true
       - name: Install Linux build packages
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
@@ -50,10 +45,6 @@ jobs:
           cache-on-failure: true
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # Test binaries no longer sit next to the speech DLLs that build.rs copies (Rust 1.100).
-      - name: Put the speech DLLs on PATH
-        if: runner.os == 'Windows'
-        run: Add-Content $env:GITHUB_PATH "$env:GITHUB_WORKSPACE\target\debug"
       - run: cargo test --workspace
 
   # The Windows, Linux and macOS builds use the same commit and version, so the release gets
@@ -71,10 +62,6 @@ jobs:
         with:
           fetch-depth: 0 # the tags decide the next version
       - uses: dtolnay/rust-toolchain@stable
-      - uses: jakoch/install-vulkan-sdk-action@v1
-        with:
-          vulkan_version: 1.4.363.0
-          cache: true
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
@@ -104,10 +91,6 @@ jobs:
           fetch-depth: 0 # the tags decide the next version
       - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
-      - uses: jakoch/install-vulkan-sdk-action@v1
-        with:
-          vulkan_version: 1.4.363.0
-          cache: true
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
@@ -115,8 +98,6 @@ jobs:
         env:
           # linuxdeploy is itself an AppImage; this runs it without FUSE.
           APPIMAGE_EXTRACT_AND_RUN: 1
-          # The CPU tier (all of them ship, see build.rs) is picked at runtime, so no ISA floor.
-          # linuxdeploy also bundles libvulkan.so.1; that loader still uses the system's drivers.
         run: |
           version="$(scripts/set-version.sh)"
           python3 scripts/third-party-licenses.py > THIRD-PARTY-LICENSES.txt

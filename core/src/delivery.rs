@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn cancel_counts_graphemes_not_bytes() {
         let (mut d, mut out, now) = setup();
-        d.push_chunk("şa👍🏽", &mut out, now);
+        d.push_chunk("ўa👍🏽", &mut out, now);
         assert_eq!(d.cancel(&mut out), CancelOutcome::Removed);
         assert_eq!(out.backspaces, 3);
     }

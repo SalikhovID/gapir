@@ -5,3 +5,7 @@ resolver = "2"
 [profile.release]
 lto = "thin"
 strip = "symbols"
+
+# Unoptimized, its kernels make dictation in `tauri dev` and tests many times slower.
+[profile.dev.package.tinyasr]
+opt-level = 3

@@ -10,7 +10,7 @@ Terminal'ni oching va shu buyruqni ishga tushiring:
 curl -fsSL https://raw.githubusercontent.com/SalikhovID/gapir/main/install.sh | bash
 ```
 
-Buyruq ilovani ham, taxminan 580 MB lik nutq modelini ham yuklaydi. Internet uzilsa, buyruqni qayta ishga tushiring: yuklash toʻxtagan joyidan davom etadi.
+Buyruq ilovani ham, taxminan 34 MB lik nutq modelini ham yuklaydi. Internet uzilsa, buyruqni qayta ishga tushiring: yuklash toʻxtagan joyidan davom etadi.
 
 Birinchi ochilishda Gapir ikki ruxsat soʻraydi:
 
@@ -23,7 +23,7 @@ Apple Silicon (M1 va undan yangi) va macOS 13 yoki undan yangisi kerak.
 
 [Oxirgi release](https://github.com/SalikhovID/gapir/releases/latest)dan `Gapir-windows-x64-setup.exe` ni yuklab, ishga tushiring. Installer imzolanmagan, shuning uchun SmartScreen ogohlantiradi: **More info** → **Run anyway**. Model birinchi ochilishda ilovaning oʻzida yuklanadi.
 
-Windows'da `fn` oʻrniga **oʻng Ctrl** ishlaydi, `⌘⇧G` oʻrniga `Ctrl+Shift+G`. Windows 10 yoki 11 (x64) kerak. Nutq Vulkan orqali videokartada matnga oʻgiriladi (NVIDIA, AMD, Intel). Vulkan boʻlmasa, Gapir CPU'da ishlaydi, lekin sekinroq.
+Windows'da `fn` oʻrniga **oʻng Ctrl** ishlaydi, `⌘⇧G` oʻrniga `Ctrl+Shift+G`. Windows 10 yoki 11 (x64) kerak. Nutq protsessorda matnga oʻgiriladi, videokarta kerak emas.
 
 ### Linux
 
@@ -39,7 +39,7 @@ Gapir tugmalarni eshitish va matnni yozish uchun klaviatura qurilmalariga kirish
 echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-gapir.rules && sudo modprobe uinput && sudo udevadm control --reload && sudo udevadm trigger && sudo usermod -aG input $USER
 ```
 
-Linux'da ham `fn` oʻrniga **oʻng Ctrl**, `⌘⇧G` oʻrniga `Ctrl+Shift+G` ishlaydi. Model birinchi ochilishda ilovaning oʻzida yuklanadi. Matn clipboard orqali `Shift+Insert` bilan qoʻyiladi, shuning uchun clipboard'da oxirgi boʻlak qoladi. Oʻng Ctrl bosib turilganda matn qoʻyib yuborganingizdan keyin tushadi. X11 va Wayland ishlaydi, x86_64 va PulseAudio yoki PipeWire kerak. Nutq Vulkan orqali videokartada matnga oʻgiriladi. Vulkan drayveri boʻlmasa, Gapir CPU'da ishlaydi, lekin sekinroq.
+Linux'da ham `fn` oʻrniga **oʻng Ctrl**, `⌘⇧G` oʻrniga `Ctrl+Shift+G` ishlaydi. Model birinchi ochilishda ilovaning oʻzida yuklanadi. Matn clipboard orqali `Shift+Insert` bilan qoʻyiladi, shuning uchun clipboard'da oxirgi boʻlak qoladi. Oʻng Ctrl bosib turilganda matn qoʻyib yuborganingizdan keyin tushadi. X11 va Wayland ishlaydi, x86_64 va PulseAudio yoki PipeWire kerak. Nutq protsessorda matnga oʻgiriladi, videokarta kerak emas.
 
 ## Ishlatish
 
@@ -53,15 +53,15 @@ Matn gap orasidagi pauzalarda boʻlak-boʻlak tushadi, shuning uchun uzun matnni
 
 Boshqa oynaga oʻtsangiz, matn adashmaydi: Gapir eski oynaga qaytishingizni kutadi. Qaytmasangiz, matn menu bar'dagi **Oxirgi matnni nusxalash** bandida turadi.
 
-Gapir fonda ishlaydi va menu bar'da turadi. `⌘Q` faqat oynani yopadi. Butunlay toʻxtatish uchun menu bar'dan **Butunlay chiqish**ni tanlang. Hotkey, mikrofon va avtomatik ishga tushish sozlamalari ham shu menyudagi **Sozlamalar**da.
+Gapir fonda ishlaydi va menu bar'da turadi. `⌘Q` faqat oynani yopadi. Butunlay toʻxtatish uchun menu bar'dan **Butunlay chiqish**ni tanlang. Hotkey, mikrofon, yozuv va avtomatik ishga tushish sozlamalari ham shu menyudagi **Sozlamalar**da.
 
 ## Bilib qoʻyish kerak
 
 - `fn` faqat Apple klaviaturalarida ishlaydi. Boshqa klaviaturada `⌘⇧G` ishlating.
 - `fn`ni qisqa bossangiz, Gapir ishlamaydi va mikrofon ochilmaydi. Qisqa bosish macOS'da qoladi, masalan layout almashtirish uchun.
 - `⌘⇧G` Gapir ishlab turganda boshqa ilovalarga bormaydi, masalan Finder'dagi "Go to Folder". Kerak boʻlsa sozlamada boshqa birikma tanlang.
-- Matn asosan kichik harfda keladi, Gapir faqat gap boshini katta qiladi. Raqamlar soʻz bilan yoziladi.
-- Model oʻzbek tili uchun oʻqitilgan. Ruscha gap lotin harflarida chiqadi.
+- Model tinish belgilari va katta harflarni oʻzi qoʻyadi. Raqamlar raqam bilan yoziladi.
+- Sozlamadagi **Yozuv** matn qanday yozilishini tanlaydi: lotin, ruscha soʻzlar aralash lotin yoki kirill.
 - Bir oyna ichida boshqa joyga oʻtish, masalan Telegram'da boshqa chatni ochish, oyna almashishi hisoblanmaydi: matn yangi joyga tushadi.
 
 ## Yangilash
@@ -85,16 +85,14 @@ cargo test --workspace
 npx @tauri-apps/cli@2 build --bundles app
 ```
 
-Build uchun Rust, CMake, Node va Command Line Tools kerak, Windows'da Visual Studio Build Tools va [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows). Windows installer: `npx @tauri-apps/cli@2 build --bundles nsis`. Linux'da [CI](.github/workflows/ci.yml)dagi `LINUX_PACKAGES` va [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#linux) kerak, AppImage: `npx @tauri-apps/cli@2 build --bundles appimage`.
+Build uchun Rust, Node va Command Line Tools kerak, Windows'da Visual Studio Build Tools. Windows installer: `npx @tauri-apps/cli@2 build --bundles nsis`. Linux'da [CI](.github/workflows/ci.yml)dagi `LINUX_PACKAGES` kerak, AppImage: `npx @tauri-apps/cli@2 build --bundles appimage`.
 
 Release avtomatik chiqadi. `main`ga har bir push yoki merge [CI](.github/workflows/ci.yml)ni ishga tushiradi: u fmt, clippy va testlarni macOS, Windows va Linux'da tekshiradi, patch versiyani bittaga oshiradi (`chore: release` commit va `vX.Y.Z` tegi), ilovani [`scripts/package.sh`](scripts/package.sh) bilan quradi, imzolaydi, Windows installer'ni va Linux AppImage'ni ham quradi va hammasini bitta GitHub release qilib yuklaydi. Release kerak boʻlmasa, commit xabariga `[skip ci]` yozing. Minor yoki major versiya uchun `scripts/set-version.sh 0.2.0` ni ishga tushirib, oʻzgarishni commit qiling: CI aynan shu versiyani chiqaradi. CI ishlamay qolsa, release qoʻlda ham chiqadi: `scripts/package.sh` zip yasaydi (`MACOS_CERT_P12` va `MACOS_CERT_PASSWORD` kerak), keyin `gh release create` bilan yuklanadi.
 
-Model [`scripts/convert-model.py`](scripts/convert-model.py) bilan asl fayldan olinadi, aniq versiyalari [model release](https://github.com/SalikhovID/gapir/releases/tag/model-rubaistt-v2-q5km) izohida yozilgan.
-
 ## Litsenziya
 
-Gapir kodi: [MIT](LICENSE).
+Gapir kodi: [MIT](LICENSE). Ilova [tinyasr](https://github.com/dkaraush/tinyasr) kutubxonasi bilan quriladi, u [GPL-3.0-or-later](LICENSES/GPL-3.0.txt). Shuning uchun tayyor ilova GPL-3.0-or-later ostida tarqatiladi.
 
-Nutq modeli: [RubaiSTT v2 medium](https://huggingface.co/islomov/rubaistt_v2_medium), muallifi Sardor Islomov, [Apache-2.0](LICENSES/Apache-2.0.txt). Gapir shu modelning GGUF formatiga oʻtkazilgan va kvantlangan nusxasini tarqatadi, model qayta oʻqitilmagan.
+Nutq modeli: tinyasr'ning oʻzbekcha modeli, [kotib.ai](https://kotib.ai/) bilan birga oʻqitilgan, GPL-3.0-or-later. Gapir uni oʻzgartirmasdan tinyasr repository'sidan yuklaydi. Ovoz boʻlaklarini [Silero VAD](https://github.com/snakers4/silero-vad) (MIT) ajratadi.
 
 Batafsil: [NOTICE](NOTICE) va [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).

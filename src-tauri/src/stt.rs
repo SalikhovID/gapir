@@ -1,27 +1,44 @@
 //! Speech-to-text worker. One thread owns the model and processes chunks in order, so audio
 //! simply waits in the queue while the model loads. An idle model is released to free memory.
 
+use flate2::read::GzDecoder;
 use gapir_core::engine::Input;
 use gapir_core::model_store::{self, ModelSpec};
-use std::path::PathBuf;
+use gapir_core::settings::LANGUAGES;
+use std::io::{BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use transcribe_cpp::{CancelToken, Model, RunOptions, Session, SessionOptions, TimestampKind};
+use tinyasr::{Files, Models, Transcription};
 
+/// tinyasr's Uzbek model, straight from its repository at a fixed commit.
 pub const MODEL: ModelSpec = ModelSpec {
-    url: "https://github.com/SalikhovID/gapir/releases/download/model-rubaistt-v2-q5km/rubaistt-v2-medium-Q5_K_M.gguf",
-    file_name: "rubaistt-v2-medium-Q5_K_M.gguf",
-    size: 582_746_144,
-    sha256: "2ed32a824e45feb8ee84c57576068e0b90dbf92f5781271b17bb8dc5ac9d77b9",
+    url: "https://raw.githubusercontent.com/dkaraush/tinyasr/074a32767c4e9a1088355399156372b38ee09354/models/uz.tzf.gz",
+    file_name: "tinyasr-uz-074a327.tzf.gz",
+    size: 34_192_850,
+    sha256: "525696fb30a35ca5adb5615faec55553f451b9c2aa5401b33fa15bec2ae833b6",
 };
+
+/// Files of models Gapir used before; deleted at start to give the disk space back.
+pub const OLD_MODELS: [&str; 2] = [
+    "rubaistt-v2-medium-Q5_K_M.gguf",
+    "rubaistt-v2-medium-Q5_K_M.gguf.part",
+];
+
+/// Silero VAD, which tinyasr uses to cut a chunk into sentences.
+const VAD: &[u8] = include_bytes!("../silero_vad.onnx");
 
 const IDLE_UNLOAD: Duration = Duration::from_secs(10 * 60);
 
 enum Job {
     Prepare,
-    Transcribe { session: u64, audio: Vec<f32> },
+    Transcribe {
+        session: u64,
+        audio: Vec<f32>,
+        language: &'static str,
+    },
 }
 
 pub struct Stt {
@@ -30,7 +47,6 @@ pub struct Stt {
     last_session: u64,
     /// Sessions up to this number were cancelled; their queued jobs are skipped.
     cancelled_through: Arc<AtomicU64>,
-    running: Arc<Mutex<Option<CancelToken>>>,
 }
 
 impl Stt {
@@ -42,13 +58,11 @@ impl Stt {
     ) -> Self {
         let (jobs, receiver) = mpsc::channel();
         let cancelled_through = Arc::new(AtomicU64::new(0));
-        let running = Arc::new(Mutex::new(None));
         let worker = Worker {
             path: model_store::model_path(&models_dir, &MODEL),
-            loaded: None,
+            models: None,
             results,
             cancelled_through: cancelled_through.clone(),
-            running: running.clone(),
             on_broken: Box::new(on_broken),
         };
         std::thread::Builder::new()
@@ -60,7 +74,6 @@ impl Stt {
             models_dir,
             last_session: 0,
             cancelled_through,
-            running,
         }
     }
 
@@ -72,53 +85,89 @@ impl Stt {
         true
     }
 
-    pub fn transcribe(&mut self, session: u64, audio: Vec<f32>) {
+    /// `language`: one of [`LANGUAGES`]; anything else falls back to the first.
+    pub fn transcribe(&mut self, session: u64, audio: Vec<f32>, language: &str) {
         self.last_session = session;
-        let _ = self.jobs.send(Job::Transcribe { session, audio });
+        let language = LANGUAGES
+            .into_iter()
+            .find(|known| *known == language)
+            .unwrap_or(LANGUAGES[0]);
+        let _ = self.jobs.send(Job::Transcribe {
+            session,
+            audio,
+            language,
+        });
     }
 
     pub fn clear(&mut self) {
         self.cancelled_through
             .store(self.last_session, Ordering::SeqCst);
-        if let Some(token) = self.running.lock().expect("cancel token lock").as_ref() {
-            token.cancel();
-        }
     }
 }
 
-struct Loaded {
-    session: Session,
-    model: Model,
+/// Reads the gzipped model as downloaded; unpacking 34 MB takes a fraction of a second.
+fn load(path: &Path) -> Result<Models, String> {
+    let mut asr = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| GzDecoder::new(BufReader::new(file)).read_to_end(&mut asr))
+        .map_err(|error| error.to_string())?;
+    let mut models = Models::load(Files {
+        asr: &asr,
+        vad: VAD,
+    })?;
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    models.set_threads(cores.min(4));
+    Ok(models)
+}
+
+/// The words of `audio`, joined as the model writes them; None once `cancelled`.
+fn transcript(
+    models: &Models,
+    audio: &[f32],
+    language: &str,
+    cancelled: impl Fn() -> bool,
+) -> Option<String> {
+    let mut text = String::new();
+    for words in Transcription::new(models, audio, &[language], tinyasr::DEFAULT_BEAM) {
+        if cancelled() {
+            return None;
+        }
+        for word in words {
+            if !text.is_empty() && !word.join {
+                text.push(' ');
+            }
+            text.push_str(&word.text);
+        }
+    }
+    Some(text)
 }
 
 struct Worker {
     path: PathBuf,
-    loaded: Option<Loaded>,
+    models: Option<Models>,
     results: Sender<Input>,
     cancelled_through: Arc<AtomicU64>,
-    running: Arc<Mutex<Option<CancelToken>>>,
     on_broken: Box<dyn Fn() + Send>,
 }
 
 impl Worker {
     fn run(mut self, jobs: mpsc::Receiver<Job>) {
-        // Windows and Linux builds load the CPU and Vulkan backends as shared libraries; a
-        // missing GPU driver leaves only the CPU. A no-op where they are linked in (macOS).
-        if let Err(error) = transcribe_cpp::init_backends_default() {
-            log::error!("speech backends failed to load: {error}");
-        }
         loop {
             match jobs.recv_timeout(IDLE_UNLOAD) {
                 Ok(Job::Prepare) => {
                     self.ensure_loaded();
                 }
-                Ok(Job::Transcribe { session, audio }) => {
+                Ok(Job::Transcribe {
+                    session,
+                    audio,
+                    language,
+                }) => {
                     if session > self.cancelled_through.load(Ordering::SeqCst) {
-                        self.transcribe(session, &audio);
+                        self.transcribe(session, &audio, language);
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    if self.loaded.take().is_some() {
+                    if self.models.take().is_some() {
                         log::info!("model released after being idle");
                     }
                 }
@@ -127,89 +176,43 @@ impl Worker {
         }
     }
 
-    fn ensure_loaded(&mut self) -> bool {
-        if self.loaded.is_some() {
-            return true;
+    fn ensure_loaded(&mut self) {
+        if self.models.is_some() {
+            return;
         }
         let started = Instant::now();
-        // On a 24-thread CPU the library default ran 30-60% slower than 8-12 threads, and 16
-        // swung from 2.6 to 28 s. On a GPU (Metal) the count made no difference.
-        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let options = SessionOptions {
-            n_threads: (cores / 2).clamp(4, 12).min(cores) as i32,
-            ..SessionOptions::default()
-        };
-        let loaded = Model::load(&self.path).and_then(|model| {
-            model
-                .session_with(&options)
-                .map(|session| Loaded { session, model })
-        });
-        match loaded {
-            Ok(loaded) => {
-                let device = loaded.model.device().map(|d| d.description);
-                log::info!(
-                    "model loaded in {} ms on {}",
-                    started.elapsed().as_millis(),
-                    device.as_deref().unwrap_or("unknown device")
-                );
-                self.loaded = Some(loaded);
-                true
+        match load(&self.path) {
+            Ok(models) => {
+                log::info!("model loaded in {} ms", started.elapsed().as_millis());
+                self.models = Some(models);
             }
             Err(error) => {
                 log::error!("model failed to load: {error}");
                 (self.on_broken)();
-                false
             }
         }
     }
 
-    fn transcribe(&mut self, session: u64, audio: &[f32]) {
+    fn transcribe(&mut self, session: u64, audio: &[f32], language: &str) {
+        self.ensure_loaded();
+        let started = Instant::now();
+        let cancelled = || session <= self.cancelled_through.load(Ordering::SeqCst);
         let text = self
-            .ensure_loaded()
-            .then(|| self.run_with_retry(session, audio));
-        let input = match text.flatten() {
-            Some(text) => Input::Transcribed { session, text },
+            .models
+            .as_ref()
+            .and_then(|models| transcript(models, audio, language, cancelled));
+        let input = match text {
+            Some(text) => {
+                log::info!(
+                    "chunk of {:.1} s transcribed in {} ms",
+                    audio.len() as f32 / tinyasr::SAMPLE_RATE as f32,
+                    started.elapsed().as_millis()
+                );
+                Input::Transcribed { session, text }
+            }
             None => Input::TranscribeFailed { session },
         };
         let _ = self.results.send(input);
-    }
-
-    /// A failed chunk gets one more try: losing a sentence is worse than a short delay.
-    fn run_with_retry(&mut self, session: u64, audio: &[f32]) -> Option<String> {
-        let options = RunOptions {
-            language: Some("uz".to_string()),
-            timestamps: TimestampKind::None,
-            ..RunOptions::default()
-        };
-        let loaded = self.loaded.as_mut()?;
-        let token = CancelToken::new();
-        loaded.session.set_cancel_token(&token);
-        *self.running.lock().expect("cancel token lock") = Some(token);
-
-        let started = Instant::now();
-        let mut result = loaded.session.run(audio, &options);
-        let aborted = loaded.session.was_aborted();
-        if result.is_err() && !aborted && session > self.cancelled_through.load(Ordering::SeqCst) {
-            log::warn!("transcription failed, retrying");
-            result = loaded.session.run(audio, &options);
-        }
-        loaded.session.clear_cancel_token();
-        *self.running.lock().expect("cancel token lock") = None;
-
-        match result {
-            Ok(transcript) => {
-                log::info!(
-                    "chunk of {:.1} s transcribed in {} ms",
-                    audio.len() as f32 / 16_000.0,
-                    started.elapsed().as_millis()
-                );
-                Some(transcript.text)
-            }
-            Err(error) => {
-                log::error!("transcription failed: {error}");
-                None
-            }
-        }
     }
 }
 
@@ -217,14 +220,12 @@ impl Worker {
 mod tests {
     use super::*;
 
-    /// Needs a real model: `GAPIR_MODEL=<gguf> GAPIR_WAV=<16 kHz wav> cargo test -- --ignored`.
+    /// Needs the model and 16 kHz 16-bit mono speech:
+    /// `GAPIR_MODEL=<uz.tzf.gz> GAPIR_WAV=<wav> cargo test -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn transcribes_real_speech() {
-        transcribe_cpp::init_backends_default().unwrap();
-        let model = Model::load(std::env::var("GAPIR_MODEL").unwrap()).unwrap();
-        println!("device: {}", model.device().unwrap().description);
-        let mut session = model.session().unwrap();
+        let models = load(Path::new(&std::env::var("GAPIR_MODEL").unwrap())).unwrap();
         let bytes = std::fs::read(std::env::var("GAPIR_WAV").unwrap()).unwrap();
         let samples: Vec<f32> = bytes[44..]
             .as_chunks::<2>()
@@ -232,16 +233,11 @@ mod tests {
             .iter()
             .map(|pair| i16::from_le_bytes(*pair) as f32 / 32768.0)
             .collect();
-        let options = RunOptions {
-            language: Some("uz".to_string()),
-            timestamps: TimestampKind::None,
-            ..RunOptions::default()
-        };
-        // The first run includes warm-up (GPU shader compilation), so time the second.
-        session.run(&samples, &options).unwrap();
-        let started = Instant::now();
-        let transcript = session.run(&samples, &options).unwrap();
-        println!("{} ms: {}", started.elapsed().as_millis(), transcript.text);
-        assert!(!transcript.text.trim().is_empty());
+        for language in LANGUAGES {
+            let started = Instant::now();
+            let text = transcript(&models, &samples, language, || false).unwrap();
+            println!("{language} {} ms: {text}", started.elapsed().as_millis());
+            assert!(!text.trim().is_empty());
+        }
     }
 }

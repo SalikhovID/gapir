@@ -9,10 +9,11 @@ APP="Gapir.app"
 ARCHIVE="Gapir-macos-arm64.zip"
 RELEASE_URL="https://github.com/$REPO/releases/latest/download"
 
-MODEL_FILE="rubaistt-v2-medium-Q5_K_M.gguf"
-MODEL_URL="https://github.com/$REPO/releases/download/model-rubaistt-v2-q5km/$MODEL_FILE"
-MODEL_SIZE=582746144
-MODEL_SHA256="2ed32a824e45feb8ee84c57576068e0b90dbf92f5781271b17bb8dc5ac9d77b9"
+# Same file and checks as MODEL in src-tauri/src/stt.rs.
+MODEL_FILE="tinyasr-uz-074a327.tzf.gz"
+MODEL_URL="https://raw.githubusercontent.com/dkaraush/tinyasr/074a32767c4e9a1088355399156372b38ee09354/models/uz.tzf.gz"
+MODEL_SIZE=34192850
+MODEL_SHA256="525696fb30a35ca5adb5615faec55553f451b9c2aa5401b33fa15bec2ae833b6"
 MODEL_DIR="$HOME/Library/Application Support/$BUNDLE_ID/models"
 
 WORK_DIR=""

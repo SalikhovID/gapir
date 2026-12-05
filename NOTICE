@@ -1,14 +1,20 @@
 Gapir
 Copyright (c) 2026 Salikhov ID. Licensed under the MIT License, see LICENSE.
 
-Speech model
-  RubaiSTT v2 medium by Sardor Islomov, a fine-tune of OpenAI Whisper medium.
-  https://huggingface.co/islomov/rubaistt_v2_medium
-  Licensed under the Apache License 2.0, see LICENSES/Apache-2.0.txt
-  (LICENSE-Apache-2.0.txt inside the app and next to the published model).
+The app as built links tinyasr, which is licensed under the GNU General Public
+License v3.0 or later. Gapir's own code stays MIT; the app binaries are
+distributed under GPL-3.0-or-later, see LICENSES/GPL-3.0.txt
+(LICENSE-GPL-3.0.txt inside the app). The complete source code is at
+https://github.com/SalikhovID/gapir.
 
-  Gapir distributes a modified copy of these weights: they were converted to GGUF
-  and quantized to Q5_K_M. The model was not retrained.
+Speech recognition
+  tinyasr by dkaraush, https://github.com/dkaraush/tinyasr
+  The library and its Uzbek model (models/uz.tzf.gz), trained in collaboration
+  with kotib.ai, are licensed under GPL-3.0-or-later. Gapir downloads the
+  unmodified model file from the tinyasr repository on first use.
+
+  Silero VAD by the Silero Team, https://github.com/snakers4/silero-vad
+  Licensed under the MIT License. Embedded in the app unmodified.
 
 Third-party software
   The libraries compiled into the app are listed with their full license texts
