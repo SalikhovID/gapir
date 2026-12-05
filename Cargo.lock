@@ -1372,7 +1372,7 @@ dependencies = [
 
 [[package]]
 name = "gapir"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "arboard",
  "block2",
@@ -1405,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "gapir-core"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "earshot",
  "serde",
