@@ -198,6 +198,9 @@ pub fn run() {
             for old in OLD_MODELS {
                 let _ = std::fs::remove_file(shared.models_dir.join(old));
             }
+            if !model_store::is_present(&shared.models_dir, &MODEL) {
+                commands::start_download(handle.clone(), shared.clone());
+            }
 
             #[cfg(target_os = "macos")]
             app.set_menu(lifecycle::app_menu(&handle)?)?;

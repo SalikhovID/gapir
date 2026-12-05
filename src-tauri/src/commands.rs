@@ -114,10 +114,15 @@ pub fn apply_autostart(app: &AppHandle, enabled: bool) {
 
 #[tauri::command]
 pub fn download_model(app: AppHandle, shared: State<'_, Arc<Shared>>) {
+    start_download(app, shared.inner().clone());
+}
+
+/// Also runs at start when the model is missing, so an update that changes the model
+/// fetches the new one without a click.
+pub fn start_download(app: AppHandle, shared: Arc<Shared>) {
     if shared.downloading.swap(true, Ordering::SeqCst) {
         return;
     }
-    let shared = shared.inner().clone();
     std::thread::spawn(move || {
         let cancel = AtomicBool::new(false);
         let mut last_event = Instant::now();
